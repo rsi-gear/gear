@@ -62,9 +62,10 @@ assert ProjectError("local-error","local").stderr is None
     assert.match(run(isolatedPython, ['-m', module, '--help'], { cwd: root, env: { ...process.env, PYTHONPATH: '' } }), /usage:/)
   cpSync(join(source, 'examples/training-loop/linear_cpu.py'), join(root, 'linear_cpu.py'))
   run(isolatedPython, [join(root, 'linear_cpu.py'), '--workspace', join(root, 'training')], { cwd: root, env: { ...process.env, PYTHONPATH: '' } })
-  cpSync(join(source, 'examples/training-loop/failure_curriculum_cpu.py'), join(root, 'failure_curriculum_cpu.py'))
-  const curriculumArgs = [join(root, 'failure_curriculum_cpu.py'), '--workspace', join(root, 'curriculum')]
+  const installedGear = join(install, 'node_modules/rsi-gear')
+  const curriculumArgs = [join(installedGear, 'examples/training-loop/failure_curriculum_cpu.py'), '--workspace', join(root, 'curriculum')]
   const curriculumEnv = { cwd: root, env: { ...process.env, PYTHONPATH: '' } }
+  run(isolatedPython, [join(installedGear, 'examples/curriculum-harness/formal_experiment.py'), '--help'], curriculumEnv)
   const curriculumResult = JSON.parse(run(isolatedPython, curriculumArgs, curriculumEnv))
   assert.equal(curriculumResult.rounds_completed, 4)
   assert.ok(curriculumResult.final_held_out_mse < curriculumResult.initial_held_out_mse)

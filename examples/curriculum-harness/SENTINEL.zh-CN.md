@@ -183,16 +183,16 @@ PYTHONPATH=python /tmp/gear-sentinel-env/bin/python \
 | `random_targets` | 不依赖失败观测的已授权训练领域目标列表 |
 | `max_characters`, `target_characters`, `max_repairs` | 与正式搜索相同的候选约束 |
 
-使用前述 `GEAR_COMMAND`、`GEAR_PYTHON`、`PYTHONPATH` 设置，命令为：
+可以使用 [V8 的完整样例配置](https://github.com/rsi-gear/gear/blob/e6922437f7977ebe731d1527572d589ff6c862fb/research/sentinel-retail-2026-11-24-v8/config.json) 准备输入。将 JSON 保存为下方的 `retail-study.json`，使用前述 `GEAR_COMMAND`、`GEAR_PYTHON`、`PYTHONPATH` 设置运行预检。
 
 ```sh
 /tmp/gear-sentinel-env/bin/python examples/curriculum-harness/sentinel_experiment.py \
-  --input /path/to/preregistered-retail-study.json \
+  --input retail-study.json \
   --workspace /tmp/gear-sentinel-study \
-  --tau2-source /tmp/gear-sentinel-tau2
+  --tau2-source /tmp/gear-sentinel-tau2 --preflight
 ```
 
-`--preflight` 不执行模型请求。所有尝试均记录，不在观察到拒绝后追加尝试。池缺额时，该轮不启动搜索，保留当前 harness，并将整份研究标记 `comparable=false`；不会用固定任务填补生成份额。训练证据不完整导致搜索没有选型时，也保留原 harness 并将该组标记为不合格，继续保留其他组与最终测试的描述性结果。未完成测试不会折算为 0 分或从分母剔除，此时通过率为 `null`，不计算组间差值。
+预检只校准任务和检查配置。启动正式模型调用时移除 `--preflight`。所有尝试均记录，不在观察到拒绝后追加尝试。池缺额时，该轮不启动搜索，保留当前 harness，并将整份研究标记 `comparable=false`；不会用固定任务填补生成份额。训练证据不完整导致搜索没有选型时，也保留原 harness 并将该组标记为不合格，继续保留其他组与最终测试的描述性结果。未完成测试不会折算为 0 分或从分母剔除，此时通过率为 `null`，不计算组间差值。
 
 所有 seed／组／轮完成选型后，先封存 `test-admission.json`，再评测相同的固定 test；validation／test 不进入生成或 Meta。相同 seed 内完全相同的 harness 共用同一份采集／测试观测，避免重复收费及引入无意义的模型随机差异。配置、源码、编译 CLI、原生后端、provider、任务和最终选型均绑定摘要；恢复重新检查原记录并复用调用键。汇总计数来自唯一原生回执，不累加复用观测；配额上限与实际消耗分别报告。结果只给出描述性逐 seed 配对差值，不声称统计显著性。
 
