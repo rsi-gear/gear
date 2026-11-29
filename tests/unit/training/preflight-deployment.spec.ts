@@ -53,6 +53,13 @@ describe('deployment checks before experiment freeze', () => {
     fixture.caps.external_endpoint_binding = '1'; fixture.caps.training_harnesses = ['codex']
     expect(check(await preflightDeployment(fixture.config, fixture.invoke), 'training-harness')?.status).toBe('blocked')
   })
+  it('requires a shared harness for training and endpoint evaluation', async () => {
+    fixture.caps.training_harnesses = ['model-call']
+    fixture.caps.endpoint_harnesses = ['training-tool']
+    const report = await preflightDeployment(fixture.config, fixture.invoke)
+    expect(report.readyForRuntimeProbes).toBe(false)
+    expect(check(report, 'training-harness')?.status).toBe('blocked')
+  })
   it('reports controller/Harbor readiness even when the model node is unreachable and redacts transport diagnostics', async () => {
     vi.mocked(ModelNodeTransport.prototype.call).mockRejectedValue(new Error('private-host-credential'))
     const report = await preflightDeployment(fixture.config, fixture.invoke)
