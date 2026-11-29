@@ -304,6 +304,8 @@ def _text(value: str, name: str) -> None:
 
 
 def _unique(values: tuple[str, ...], name: str) -> None:
+    if not isinstance(values, (list, tuple)):
+        raise ValueError(name + " IDs must be an array")
     for value in values:
         _text(value, name)
     if len(set(values)) != len(values):

@@ -113,6 +113,21 @@ class PoolSelectionTests(unittest.TestCase):
         )
         self.assertEqual(len(unknown.selections), 1)
 
+    def test_one_sample_id_cannot_satisfy_a_multi_sample_measurement(self):
+        drafts, report = pool(1)
+        operator = SelectPractice(min_success_rate=0.5, min_measurements=3)
+        for malformed in ("abc", {"a": 1, "b": 2, "c": 3}):
+            observation = replace(measurement(drafts[0], 2), sample_ids=malformed)
+            with self.subTest(sample_ids=malformed), self.assertRaisesRegex(ValueError, "array"):
+                operator(
+                    drafts,
+                    report,
+                    budget=1,
+                    base_pool_version="pool",
+                    policy_id="student",
+                    measurements=(observation,),
+                )
+
     def test_difficulty_cannot_reuse_different_policy_or_sample_bindings(self):
         drafts, report = pool(2)
         observations = (measurement(drafts[0], 5), measurement(drafts[1], 5))
