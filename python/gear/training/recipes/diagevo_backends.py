@@ -373,6 +373,10 @@ class CodexDiagnosis:
             "diagevo-backend-drift",
             "diagnostic recovery identity changed",
         )
+        # The reservation is persisted before thread creation. turn_start is
+        # called only after the thread identity has been durably recorded.
+        if set(pending) == {"request"}:
+            return {"state": "not_submitted"}
         if not pending.get("threadId"):
             return {"state": "unknown"}
         snapshot = await self.client.thread_read(pending["threadId"], include_turns=True)
@@ -418,20 +422,22 @@ class CodexDiagnosis:
             if saved is not None:
                 return self._output(saved)
             pending = _read(directory / "pending.json")
-            if pending is not _MISSING:
+            if pending is _MISSING:
+                _reserve(self.root, directory, request, self.max_calls)
+            else:
                 require(
                     pending["request"] == request,
                     "diagevo-backend-drift",
                     "diagnostic input changed",
                 )
                 recovery = await asyncio.wait_for(self._recover(directory), self.timeout_seconds)
+                if recovery["state"] == "completed":
+                    return recovery["output"]
                 require(
-                    recovery["state"] == "completed",
+                    recovery["state"] == "not_submitted",
                     "diagevo-diagnosis-unknown",
                     "original diagnostic turn is unresolved",
                 )
-                return recovery["output"]
-            _reserve(self.root, directory, request, self.max_calls)
             return await asyncio.wait_for(self._submit(directory, request), self.timeout_seconds)
 
     async def _submit(self, directory, request):

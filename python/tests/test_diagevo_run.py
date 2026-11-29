@@ -334,6 +334,7 @@ class EvolutionJournalTests(unittest.TestCase):
             self.step("pause")
         self.assertEqual(self.journal()["control"], "pause")
         self.status_offline = False
+        self.assertEqual(self.step("status")["status"], "pausing")
         self.assertEqual(self.step()["status"], "paused")
         advances = sum(verb == "advance" for verb, _ in self.commands)
         self.assertEqual(self.step()["status"], "paused")
@@ -344,6 +345,36 @@ class EvolutionJournalTests(unittest.TestCase):
         result = self.step()
         self.assertEqual(result["status"], "running")
         self.assertEqual(sum(verb == "resume" for verb, _ in self.commands), 1)
+        self.assertEqual(len(self.runs), 1)
+
+    def test_status_reflects_native_execution_without_advancing(self):
+        self.running = True
+        self.step()
+        run = next(iter(self.runs.values()))
+        for execution, expected in (
+            ("paused", "paused"),
+            ("failed", "needs-attention"),
+            ("running", "running"),
+        ):
+            with self.subTest(execution=execution):
+                run["execution"] = execution
+                self.commands.clear()
+                self.assertEqual(self.step("status")["status"], expected)
+                self.assertEqual(self.commands, [("status", run["id"])])
+
+    def test_status_settles_an_externally_completed_job_after_an_observed_failure(self):
+        self.running = True
+        self.step()
+        run = next(iter(self.runs.values()))
+        run["execution"] = "failed"
+        self.assertEqual(self.step("status")["status"], "needs-attention")
+        self.running = False
+        self.command(
+            ["fixture-gear"], ["training", "advance", run["request"]["experimentId"], run["id"]]
+        )
+        observed = self.step("status")
+        self.assertEqual(observed["status"], "running")
+        self.assertEqual(observed["jobs"][0]["outcome"], "accepted")
         self.assertEqual(len(self.runs), 1)
 
     def test_external_pause_does_not_authorize_automatic_resume(self):

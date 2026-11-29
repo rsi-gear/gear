@@ -145,6 +145,20 @@ class DiagnosisBackendTests(unittest.TestCase):
         self.assertTrue(receipt["recovered"])
         self.assertEqual(receipt["usage"]["total"]["totalTokens"], 15)
 
+    def test_thread_creation_failure_can_resume_under_original_reservation(self):
+        started = self.client.thread_start.return_value
+        self.client.thread_start.side_effect = [ConnectionError("thread unavailable"), started]
+        with self.assertRaisesRegex(ConnectionError, "thread unavailable"):
+            asyncio.run(self.diagnosis.diagnose("key", self.input))
+        self.client.turn_start.assert_not_awaited()
+        self.assertEqual(asyncio.run(self.diagnosis.recover("key")), {"state": "not_submitted"})
+        with self.assertRaisesRegex(ContractError, "quota"):
+            asyncio.run(self.diagnosis.diagnose("other", self.input))
+        self.assertEqual(
+            asyncio.run(self.diagnosis.diagnose("key", self.input)), {"cause": "boundary"}
+        )
+        self.client.turn_start.assert_awaited_once()
+
     def test_unknown_submission_is_never_retried_and_still_uses_the_quota(self):
         self.client.turn_start.side_effect = ConnectionError("lost response")
         with self.assertRaises(ConnectionError):

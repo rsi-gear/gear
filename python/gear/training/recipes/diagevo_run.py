@@ -206,6 +206,11 @@ def _observe(store, job, run):
     job["runRef"] = store.put_json(run)
 
 
+def _execution_status(run):
+    execution = run["execution"]
+    return execution if execution in ("running", "paused", "pausing") else "needs-attention"
+
+
 def _settle(store, state, job, run):
     if "outcome" in job or not run.get("decision"):
         return
@@ -402,6 +407,11 @@ def evolve(store, root, *, plan, controller_config, gear_command, hitch_command,
             _settle(store, state, job, run)
             if "outcome" in job:
                 job, run = None, None
+        if action == "status" and state["status"] not in _TERMINAL:
+            observed = _execution_status(run) if run else "running"
+            if state["control"] == "pause":
+                observed = "paused" if run is None or observed == "paused" else "pausing"
+            state["status"] = observed
         if state["status"] in _TERMINAL or action == "status":
             return save()
         if time.time() >= state["deadlineAt"]:
@@ -495,11 +505,7 @@ def evolve(store, root, *, plan, controller_config, gear_command, hitch_command,
                 del job["resumeIntent"]
                 _settle(store, state, job, run)
                 if not run.get("decision"):
-                    state["status"] = {
-                        "paused": "paused",
-                        "pausing": "pausing",
-                        "running": "running",
-                    }.get(run["execution"], "needs-attention")
+                    state["status"] = _execution_status(run)
                 return save()
         if run.get("decision"):
             _settle(store, state, job, run)
@@ -512,9 +518,5 @@ def evolve(store, root, *, plan, controller_config, gear_command, hitch_command,
             run = command("advance", job)
             _settle(store, state, job, run)
             if not run.get("decision"):
-                state["status"] = {
-                    "paused": "paused",
-                    "pausing": "pausing",
-                    "running": "running",
-                }.get(run["execution"], "needs-attention")
+                state["status"] = _execution_status(run)
         return save()
