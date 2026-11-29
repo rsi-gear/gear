@@ -130,6 +130,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Install sandbox dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y bubblewrap ripgrep socat
       - name: Install the CPU retail environment
         run: python -m pip install './python' './.tau2'
       - name: Prepare immutable CPU Python image for generated environments
@@ -139,15 +143,18 @@ jobs:
           echo "GEAR_TRACE_PYTHON_IMAGE=$TRACE_IMAGE_ID" >> "$GITHUB_ENV"
       - name: Test retail tools and formal search without model calls
         run: |
-          GEAR_TEST_FORGE_RUNTIME=1 python -m unittest discover -s python/tests -p 'test_forge_curriculum_harness.py' -k RuntimeTests -v
-          python -m unittest discover -s python/tests -p 'test_sentinel*.py' -v
-          python -m unittest discover -s python/tests -p 'test_coevolve*.py' -v
-          python -m unittest discover -s python/tests -p 'test_trace*.py' -v
-          python -m unittest discover -s python/tests -p 'test_agentr*.py' -v
-          python -m unittest discover -s python/tests -p 'test_selfdirection*.py' -v
+          run_suite() {
+            sudo --preserve-env=PYTHONPATH,GEAR_TEST_FORGE_RUNTIME,GEAR_TEST_SENTINEL_RUNTIME,GEAR_SENTINEL_TAU2_PATH,GEAR_TRACE_PYTHON_IMAGE,LITELLM_LOCAL_MODEL_COST_MAP \
+              env "PATH=$PATH" python -m unittest discover -s python/tests -v "$@"
+          }
+          run_suite -p 'test_forge_curriculum_harness.py' -k RuntimeTests
+          for suite in sentinel coevolve trace agentr selfdirection; do
+            run_suite -p "test_${suite}*.py"
+          done
         env:
           PYTHONPATH: python
           GEAR_SENTINEL_TAU2_PATH: ${{ github.workspace }}/.tau2
+          GEAR_TEST_FORGE_RUNTIME: '1'
           GEAR_TEST_SENTINEL_RUNTIME: '1'
           LITELLM_LOCAL_MODEL_COST_MAP: 'True'
 

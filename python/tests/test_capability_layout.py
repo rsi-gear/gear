@@ -62,10 +62,11 @@ assert not any(name in sys.modules for name in ('torch', 'slime', 'transformers'
 
         self.assertEqual(
             set(algorithms.__all__),
-            {"GEPA", "RandomSearch", "OPRO", "ACE", "RRSI", "DarwinX", "Harness2"},
+            {"GEPA", "RandomSearch", "ReflectiveSearch", "OPRO", "ACE", "RRSI", "DarwinX", "Harness2"},
         )
+        parameters = {"ReflectiveSearch": {"train_task_ids": ("train",), "validation_task_ids": ("dev",)}}
         for name in algorithms.__all__:
-            algorithm = getattr(algorithms, name)()
+            algorithm = getattr(algorithms, name)(**parameters.get(name, {}))
             spec = describe_module(algorithm).to_dict()
             self.assertTrue(callable(algorithm.step))
             self.assertEqual(
