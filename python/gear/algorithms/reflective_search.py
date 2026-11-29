@@ -324,7 +324,7 @@ class ReflectiveSearch(OPRO):
                 )
             ),
         )
-        accepted = self._improved(compared, data)
+        accepted = self._improved(view, compared, data)
         decision = (
             super()._candidate_ready(view, state, candidate)
             if accepted

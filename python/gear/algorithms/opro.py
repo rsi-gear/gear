@@ -38,6 +38,7 @@ from gear.evaluation import (
     SamplePlan,
     TaskSamples,
 )
+from gear.evaluation.objective import comparison_key
 from gear.search import Algorithm, Decision, ScreenInput, SearchView, Terminal
 
 
@@ -217,8 +218,13 @@ class OPRO(Algorithm):
         )
 
     @staticmethod
-    def _improved(result: ComparisonResult, data: dict[str, Any]) -> bool:
+    def _improved(view: SearchView, result: ComparisonResult, data: dict[str, Any]) -> bool:
         scores = dict(result.scores)
+        if isinstance(view.objective, dict):
+            precision = cast(dict[str, Any], view.objective)["definition"]["comparisonPrecision"]
+            scores = {
+                candidate: comparison_key(score, precision) for candidate, score in result.scores
+            }
         child, parent = data["candidate"]["candidate_id"], data["current"]["candidate_id"]
         unavailable = set(result.incomplete + result.unloaded)
         return (
@@ -241,7 +247,7 @@ class OPRO(Algorithm):
         reason: str,
     ) -> Decision:
         data = cast(dict[str, Any], state.data)
-        accepted = result is not None and self._improved(result, data)
+        accepted = result is not None and self._improved(view, result, data)
         history = [
             *data.get("history", []),
             {
@@ -438,7 +444,7 @@ class OPRO(Algorithm):
             return self._candidate_ready(view, state, candidate)
         if phase == "evaluate":
             result = self._compare(view, data, value)
-            if self.confirmation and self._improved(result, data):
+            if self.confirmation and self._improved(view, result, data):
                 queue = {
                     item["candidate_id"]: item
                     for item in (
