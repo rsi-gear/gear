@@ -162,6 +162,13 @@ assert not any(name in sys.modules for name in ('torch', 'openai', 'psutil', 'ai
             with self.assertRaises(ValueError):
                 ExtractOutcomeCases()((first, last, bad))
 
+    def test_diagnosis_rejects_reused_sample_ids_from_separately_extracted_cases(self):
+        extractor = ExtractOutcomeCases()
+        first = extractor((record("shared"),))[0]
+        second = extractor((record("shared", task_id="other-task"),))[0]
+        with self.assertRaisesRegex(ValueError, "sample_id reused"):
+            ContrastiveDiagnoser().prepare((first, second))
+
     def test_incomplete_infrastructure_and_hidden_verdicts_are_not_task_failures(self):
         cases = ExtractOutcomeCases()(
             (

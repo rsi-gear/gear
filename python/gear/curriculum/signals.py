@@ -59,7 +59,6 @@ class ExtractLearningSignals(Module):
             if type(number) not in (int, float) or not math.isfinite(number) or not 0 < number < 1:
                 raise ValueError("signal thresholds must lie strictly inside (0, 1)")
         _cases(tuple(item.case for item in observations))
-        samples: dict[str, tuple[str, str, str]] = {}
         groups: dict[tuple[str, ...], list[BehavioralObservation]] = defaultdict(list)
         history: dict[tuple[str, ...], deque[float]] = {}
         counts: dict[str, Counter[str]] = defaultdict(Counter)
@@ -71,11 +70,6 @@ class ExtractLearningSignals(Module):
             _text(item.group_id, "group_id")
             _unique(item.action_patterns, "action pattern")
             record = item.case.record
-            identity = (record.policy_id, record.task_id, record.environment_id)
-            if samples.setdefault(record.sample_id, identity) != identity:
-                raise ValueError(
-                    "one immutable sample cannot be reused under another execution identity"
-                )
             if item.score is not None and (
                 type(item.score) not in (int, float)
                 or not math.isfinite(item.score)

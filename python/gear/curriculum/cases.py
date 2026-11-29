@@ -62,11 +62,12 @@ class ExtractOutcomeCases(Module):
 
 
 def _cases(values: Sequence[OutcomeCase]) -> dict[str, OutcomeCase]:
+    records = tuple(value.record for value in values)
+    canonical = {case.record.sample_id: case for case in ExtractOutcomeCases()(records)}
     result: dict[str, OutcomeCase] = {}
     for value in values:
         _version(value)
-        canonical = ExtractOutcomeCases()((value.record,))
-        if not canonical or canonical[0] != value:
+        if canonical.get(value.record.sample_id) != value:
             raise ValueError("case must match its complete, permitted execution evidence")
         if value.case_id in result:
             raise ValueError("duplicate case identity")
