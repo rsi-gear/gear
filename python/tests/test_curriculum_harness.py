@@ -2,6 +2,7 @@
 
 import json
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -15,6 +16,15 @@ def rows(values):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_benchmark_requires_the_repository_pinned_file_inventory(self):
+        manifest = example.read_json(Path(example.__file__).with_name("ifeval-source.json"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest["files"] = {}
+            example.write_json(root / "manifest.json", manifest)
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                example.Benchmark(root)
+
     def test_exact_ending_is_delimited_without_changing_frozen_verifier_arguments(self):
         class Instruction:
             def __init__(self, name):

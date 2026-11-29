@@ -18,6 +18,7 @@ sys.path.insert(0, str(EXAMPLES))
 import formal_experiment as study  # noqa: E402
 import formal_provider as provider  # noqa: E402
 import model_calls as model_bridge  # noqa: E402
+from fixtures.forge_provider import FixtureBenchmark  # noqa: E402
 from model_calls import TextCalls, token_usage  # noqa: E402
 
 
@@ -64,6 +65,39 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(result["capabilities"]["operatorMeta"])
         self.assertEqual(token_usage([{"usage": None}]), {})
         self.assertEqual(token_usage([{"usage": {"total": {"total_tokens": 21}}}]), {"tokens": 21})
+
+    def test_distinct_practices_cannot_fill_the_same_sampled_template_slot_twice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            caller = study.Study(
+                directory,
+                FixtureBenchmark(directory),
+                study.previous_splits(None),
+                {"split_seed": 1, "train_count": 2, "dev_count": 2, "test_count": 1},
+            )
+            slots = [{"source_task_id": source} for source in caller.templates]
+            source = caller.templates[slots[0]["source_task_id"]]
+            families = tuple(task["family"] for task in caller.templates.values())
+            target = study.LearningTarget("random", "Sample templates", 2, (), families)
+            planner = study.PlanPractice(
+                caller.generator.identity, caller.validator.identity, "random"
+            )
+            plan = planner((target,))[0]
+            practices = [
+                {
+                    "instruction": prompt,
+                    "family": source["family"],
+                    "data": {"slot": 0, "source_task_id": source["id"]},
+                    "reference": {"answer": "hello world"},
+                    "verifier": {"source_task_id": source["id"]},
+                }
+                for prompt in ("Describe an apple.", "Describe a pear.")
+            ]
+            drafts = caller.generator.parse({"practices": practices}, plan=plan)
+            chosen, report = caller.validate(drafts, slots, set())
+            self.assertEqual([row["curriculum_draft_id"] for row in chosen], [drafts[0].draft_id])
+            rejected = report["report"]["results"][1]["checks"]
+            verdicts = {check["check"]: check["status"] for check in rejected}
+            self.assertEqual(verdicts["target_fidelity"], "failed")
 
     def test_new_splits_exclude_every_previously_used_family(self):
         self.assertEqual(study.previous_splits(None), {"train": [], "dev": [], "test": []})

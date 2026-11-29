@@ -103,8 +103,9 @@ class Benchmark:
         self.minimum_instructions = minimum_instructions
         self.root = Path(root).resolve()
         self.manifest = read_json(self.root / "manifest.json")
-        if self.manifest["commit"] != SOURCE_COMMIT:
-            raise ValueError("IFEval source revision differs from the experiment")
+        pinned_source = read_json(Path(__file__).with_name("ifeval-source.json"))
+        if self.manifest != pinned_source or pinned_source["commit"] != SOURCE_COMMIT:
+            raise ValueError("IFEval source manifest differs from the pinned revision or file inventory")
         for name, expected in self.manifest["files"].items():
             actual = hashlib.sha256(
                 (self.root / "instruction_following_eval" / name).read_bytes()
@@ -128,6 +129,9 @@ class Benchmark:
             for path in sorted(resource.iterdir())
             if path.suffix in (".tab", ".txt")
         }
+        punkt = read_json(Path(__file__).with_name("punkt-source.json"))
+        if self.resource_identity != punkt["files"]:
+            raise ValueError("English tokenizer tables differ from the pinned resource files")
 
     def descriptions(self, task):
         descriptions = []

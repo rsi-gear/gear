@@ -200,6 +200,7 @@ class Study:
         plan = self.validator.plan(drafts)
         evidence, tasks = [], {}
         invalid = dict(plan.structural_errors)
+        filled_slots = set()
         seen_prompts = set(previous_prompts)
         seen_prompts.update(
             task["prompt"] for split in ("dev", "test") for task in self.splits[split]
@@ -223,11 +224,12 @@ class Study:
                     "verifier_calibration": reference["passed"]
                     and not negative[0]
                     and not all(negative[1:]),
-                    "target_fidelity": True,
+                    "target_fidelity": draft.data["slot"] not in filled_slots,
                     "novelty": novelty,
                 }
                 tasks[draft.draft_id] = task
                 if all(facts.values()):
+                    filled_slots.add(draft.data["slot"])
                     seen_prompts.add(task["prompt"])
                 detail = {
                     "task": task,
