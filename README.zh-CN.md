@@ -116,7 +116,7 @@ npm install --global rsi-gear@latest agent-hitch@latest @deepseek-ai/dsh@latest
 hitch eval setup harbor
 ```
 
-Gear 0.2.4 包含上述七个算法。请使用 Hitch 0.2.19 或更新版本，并通过 `gear doctor` 确认其提供 `isolated_agent_run: "1"` 和 `generation_budget: "1"` 能力。升级后运行 `gear setup` 准备匹配的 Python 环境，并按[作者指南](docs/search-algorithm-authoring.zh-CN.md)更新自定义算法的导入路径。
+Gear 0.2.5 新增 `gear.curriculum`，可根据失败反馈生成练习，并通过 `gear.algorithms.ReflectiveSearch` 在固定模型权重下搜索提示词。请使用 Hitch 0.2.19 或更新版本，并通过 `gear doctor` 确认其提供 `isolated_agent_run: "1"` 和 `generation_budget: "1"` 能力。升级后运行 `gear setup` 准备匹配的 Python 环境，并按[作者指南](docs/search-algorithm-authoring.zh-CN.md)更新自定义算法的导入路径。
 
 按照[安装指南](docs/guide/zh-CN/quickstart.md)，把随包的 [Refine Skill](skills/refine/SKILL.md) 接入你的 Agent，并连接任务集。然后使用宿主支持的 `/refine`，或者直接用自然语言说：
 
@@ -153,7 +153,7 @@ Gear 采用受 **meta-learning（元学习）** 启发的双层架构，将任�
 
 ### 可定制的算法组件
 
-可复用算子按用途放在 `gear.core`、`gear.evaluation`、`gear.memory`、`gear.training` 和 `gear.search`，完整算法放在 `gear.algorithms`。例如 `ApplyEdits`、`CheckEdits` 属于 `gear.core`。搜索策略分为六个模块：
+可复用算子按用途放在 `gear.core`、`gear.evaluation`、`gear.memory`、`gear.curriculum`、`gear.training` 和 `gear.search`，完整算法放在 `gear.algorithms`。`gear.curriculum` 提供独立的 [failure→data 算子与 CPU 闭环示例](docs/curriculum.zh-CN.md)，转换与执行由调用方处理。例如 `ApplyEdits`、`CheckEdits` 属于 `gear.core`。搜索策略分为六个模块：
 
 | 模块 | 可定制内容 |
 | --- | --- |

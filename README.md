@@ -116,7 +116,7 @@ npm install --global rsi-gear@latest agent-hitch@latest @deepseek-ai/dsh@latest
 hitch eval setup harbor
 ```
 
-The seven algorithms are included in Gear 0.2.4. Use Hitch 0.2.19 or later and confirm its `isolated_agent_run: "1"` and `generation_budget: "1"` capabilities with `gear doctor`. When upgrading, run `gear setup` to prepare the matching Python environment and update custom algorithm imports using the [author guide](docs/search-algorithm-authoring.zh-CN.md).
+Gear 0.2.5 adds failure-driven practice generation in `gear.curriculum` and fixed-weight prompt search with `gear.algorithms.ReflectiveSearch`. Use Hitch 0.2.19 or later and confirm its `isolated_agent_run: "1"` and `generation_budget: "1"` capabilities with `gear doctor`. When upgrading, run `gear setup` to prepare the matching Python environment and update custom algorithm imports using the [author guide](docs/search-algorithm-authoring.zh-CN.md).
 
 Follow the [setup guide](docs/guide/en/quickstart.md) to install the bundled [Refine Skill](skills/refine/SKILL.md) in your agent environment and configure your benchmark. Then invoke `/refine` where supported, or submit the following request:
 
@@ -153,7 +153,7 @@ Optimization is limited to the components you authorize Gear to modify.
 
 ### Customizable algorithm components
 
-Reusable operators live in `gear.core`, `gear.evaluation`, `gear.memory`, `gear.training` and `gear.search`; complete recipes live in `gear.algorithms`. For example, `ApplyEdits` and `CheckEdits` belong to `gear.core`. The six search strategy modules are:
+Reusable operators live in `gear.core`, `gear.evaluation`, `gear.memory`, `gear.curriculum`, `gear.training` and `gear.search`; complete recipes live in `gear.algorithms`. `gear.curriculum` provides independent [failure-to-data operators and a CPU loop example](docs/curriculum.zh-CN.md); callers own conversion and execution. For example, `ApplyEdits` and `CheckEdits` belong to `gear.core`. The six search strategy modules are:
 
 | Module | What you can customize |
 | --- | --- |
