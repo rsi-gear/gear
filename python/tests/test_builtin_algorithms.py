@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from gear.algorithms import ACE, OPRO, RRSI, DarwinX, Harness2
+from gear.algorithms import ACE, OPRO, RRSI, DarwinX, Harness2, ReflectiveSearch
 from gear.canonical import digest
 from gear.core import ArtifactRef, CallRef, CallResult, CandidateRef, Results, StateTree
 from gear.core._json import json_value
@@ -126,6 +126,25 @@ class BuiltinAlgorithmTests(unittest.TestCase):
                 self.assertFalse(decision.records[0]["accepted"])
                 self.assertEqual(decision.terminal.kind, "stop")
                 self.assertEqual(decision.state.data["current"]["candidate_id"], "anchor")
+
+    def test_reflective_training_and_validation_respect_objective_precision(self):
+        for phase in ("candidate_training", "evaluate"):
+            with self.subTest(phase=phase):
+                view, state, evidence = self.prompt_comparison(0.8, 0.80000000001)
+                train, dev = ("task", "dev") if phase == "candidate_training" else ("train", "task")
+                algorithm = ReflectiveSearch((train,), (dev,), training_gate=True)
+                pending = CallRef("round-0/" + phase, digest(phase))
+                view.results = Results((CallResult(pending, "succeeded", evidence),))
+                state = state.updated(
+                    phase=phase,
+                    pending=pending,
+                    training_evidence=state.data["current_evidence"],
+                    learning_repetitions=1,
+                )
+                decision = algorithm.step(view, state)
+                self.assertFalse(decision.records[0]["accepted"])
+                self.assertEqual(decision.terminal.kind, "stop")
+                self.assertEqual(decision.terminal.outcome["selected"]["candidate_id"], "anchor")
 
     def harness_rollout(self, status, trajectory):
         anchor = CandidateRef("run", "anchor", digest("anchor"))
