@@ -2,7 +2,7 @@
 
 `gear.curriculum` 是独立的轻量能力包。它包含十三个算子及其输入输出定义，只依赖标准库、`gear.core` 和公共 JSON 合同。它不导入 search、training、evaluation、memory，也不提供 adapters、执行器或新的流程状态机。
 
-本分支基于 `dev` 的 Gear 0.2.4 基线；以下是新增 API，不是已发布的 0.2.4 API。完整研究和后续范围见[设计文档](failure-driven-data-operators-spec.zh-CN.md)。
+以下 API 从 Gear 0.3.0 起提供。完整研究和后续范围见[设计文档](failure-driven-data-operators-spec.zh-CN.md)。
 
 本版使用固定模型权重验证数据生成、执行反馈和 harness 改进。下方 CPU 示例演示算子和数据合同的组合。
 
