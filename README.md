@@ -2,7 +2,7 @@
 
 # Gear
 
-**A modular framework for recursive harness evolution.**
+**A modular framework for evolving agent harnesses, models, and training data.**
 
 [![npm version](https://img.shields.io/npm/v/rsi-gear/latest?cacheSeconds=300)](https://www.npmjs.com/package/rsi-gear)
 [![Project website](https://img.shields.io/badge/Project-website-2F6F5E)](https://rsi-gear.github.io/)
