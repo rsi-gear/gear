@@ -73,6 +73,14 @@ These are separate evaluations at a higher reasoning effort; improvements over L
 
 On Marketing, Luna max with Gear achieved **88.88% objective completion**, compared with **84.08%** for Astra max in Codex; their task pass rates were **53%** and **57%**, respectively. In a separate cost comparison with both models using the same optimized DSH harness (`a0740800`), **Luna max's API cost averaged $0.0568 per task, versus $1.1858 for Astra max — 95.21% lower**. See the [token usage and cost methodology](docs/marketing-token-cost.md).
 
+## Sponsors
+
+<p align="center">
+  <a href="https://www.infistar.cc/register?aff=GEAR&amp;ref_source=link"><img src="docs/sponsors/infistar-en.svg" width="680" alt="Infistar"></a>
+</p>
+
+[**Infistar**](https://www.infistar.cc/register?aff=GEAR&ref_source=link) — One API key for 200+ genuine models, including Claude, GPT, Grok, and DeepSeek. Get up to 99% off official prices and ¥5 in credit when you sign up.
+
 ## Quick start
 
 ### Python SDK

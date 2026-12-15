@@ -73,6 +73,14 @@ Gear 是一套开源优化框架，用于提升 AI Agent 在真实世界任务�
 
 在 Marketing 上，Luna max 搭配 Gear 的目标完成率为 **88.88%**，Astra max 搭配 Codex 为 **84.08%**；两者任务通过率分别为 **53%** 和 **57%**。另一次费用对比中，两种模型使用同一版优化后的 DSH harness（`a0740800`），**Luna max 平均每题 API 等价费用约为 $0.0568，Astra max 为 $1.1858，Luna 低 95.21%**。详见 [Token 消耗与计费口径](docs/marketing-token-cost.zh-CN.md)。
 
+## 赞助商
+
+<p align="center">
+  <a href="https://www.infistar.cc/register?aff=GEAR&amp;ref_source=link"><img src="docs/sponsors/infistar.png" width="680" alt="Infistar 无限星河AI"></a>
+</p>
+
+[**Infistar 无限星河AI**](https://www.infistar.cc/register?aff=GEAR&ref_source=link)：Claude/GPT/Grok/DeepSeek 官方价的零头：低至 0.1 折，注册送 ¥5
+
 ## 快速开始
 
 ### Python SDK

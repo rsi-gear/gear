@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200" viewBox="0 0 1200 200" role="img" aria-labelledby="title">
+  <title id="title">Infistar.cc — Claude, GPT, Grok, and DeepSeek at up to 99% off, with ¥5 in sign-up credit</title>
+  <defs>
+    <linearGradient id="icon" x2="1" y2="1">
+      <stop stop-color="#2863f3"/>
+      <stop offset="1" stop-color="#865cf6"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="200" fill="#fff"/>
+  <rect x="30" y="40" width="120" height="120" rx="35" fill="url(#icon)"/>
+  <g fill="none" stroke="#fff" stroke-width="6.5">
+    <circle cx="90" cy="100" r="20"/>
+    <path d="M70 102 C52 119 65 122 94 107 S126 80 103 85"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="700">
+    <text x="174" y="94" font-size="45" fill="#101828">Infistar.cc</text>
+    <text x="174" y="147" font-size="31" fill="#475569">Claude / GPT / Grok / DeepSeek · <tspan fill="#eb580c">Up to 99% off</tspan> · ¥5 sign-up credit</text>
+  </g>
+</svg>
