@@ -14,6 +14,7 @@ from .runtime_limits import source_bytes, template_timeouts
 from .scorers import fixtures, score_output
 from .scorers import source_bytes as scorer_source_bytes
 from .source import BenchmarkError, apply_splits, json_value, read_rows
+from .splits import split_input_digest
 
 
 def compile_benchmark(root: str | Path, config: dict) -> dict:
@@ -202,7 +203,7 @@ def compile_rows(root: Path, config: dict, source: Path, rows: list, split_ident
         previous = families.setdefault(family, row["split"])
         if previous != row["split"]:
             raise BenchmarkError("family occurs in seed and held_out", location + ":family")
-        input_identity = digest({"instruction": row["instruction"], "resources": resources})
+        input_identity = split_input_digest(row["instruction"], resources)
         if inputs.setdefault(input_identity, row["split"]) != row["split"]:
             raise BenchmarkError(
                 "identical input occurs in seed and held_out", location + ":instruction"

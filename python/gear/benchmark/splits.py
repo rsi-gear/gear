@@ -7,6 +7,16 @@ from gear.canonical import digest
 from .source import BenchmarkError
 
 
+def split_input_digest(instruction: str, resources: list[dict]) -> str:
+    """Ignore attachment order only for split checks, preserving the task's resource order."""
+    return digest(
+        {
+            "instruction": instruction,
+            "resources": sorted(resources, key=lambda resource: resource["path"]),
+        }
+    )
+
+
 def propose_splits(tasks: list[dict], supplied: dict[str, str], mode: str = "holdout") -> dict:
     if mode not in ("holdout", "research"):
         raise BenchmarkError("validation mode must be holdout or research", "validation.mode")
@@ -23,7 +33,7 @@ def propose_splits(tasks: list[dict], supplied: dict[str, str], mode: str = "hol
     families, inputs = {}, {}
     for task in sorted(tasks, key=lambda value: value["id"]):
         identifier = task["id"]
-        input_digest = digest({"instruction": task["instruction"], "resources": task["resources"]})
+        input_digest = split_input_digest(task["instruction"], task["resources"])
         for owners, key in ((families, task["family"]), (inputs, input_digest)):
             previous = owners.setdefault(key, identifier)
             roots[root(identifier)] = root(previous)
