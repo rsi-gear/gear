@@ -1,4 +1,4 @@
-"""Generated transport types. Author contracts live in algorithms/contracts.py."""
+"""Generated transport types. Author contracts live in search/contracts_v1.py."""
 from __future__ import annotations
 from typing import Literal, TypedDict, TypeAlias
 from gear.canonical import JSON as Json
@@ -39,12 +39,15 @@ class Budget(_BudgetRequired, total=False):
     generation_batch_capacity: int | None
 OperationKind: TypeAlias = Literal["diagnose_seed", "generate_candidate", "evaluate_seed", "nominate", "stop"]
 
-class OperationResult(TypedDict):
+class _OperationResultRequired(TypedDict):
     operation_id: str
     kind: OperationKind
     status: Literal["complete", "failed"]
     candidate_id: str | None
     data: Json
+
+class OperationResult(_OperationResultRequired, total=False):
+    candidate_change: Json
 
 class _SearchViewRequired(TypedDict):
     run_id: str

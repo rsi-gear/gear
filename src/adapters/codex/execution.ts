@@ -1,7 +1,5 @@
-import { spawn } from 'node:child_process'
-import { lstat, open, readFile, rename } from 'node:fs/promises'
+import { lstat, readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { canonicalDigest } from '../../domain/canonical.js'
 import { assertMutationPath } from '../../domain/mutation-policy.js'
 import type { Json } from '../../domain/algorithm-wire.js'
@@ -11,7 +9,8 @@ import { publishFile, syncDirectory } from '../storage/atomic.js'
 import { prepareSandbox, codexAdapter } from './sandbox.js'
 import { describeCodex, fileDigest } from './identity.js'
 import type { CodexJob } from './contracts.js'
-import { CodexUsage } from './usage.js'
+import { builtinPolicy } from '../python/builtin-policy.js'
+import { executeHitchMeta } from './hitch-execution.js'
 import { cleanupCodex, type CodexResources, type CodexWorkerLifecycle } from './cleanup.js'
 
 export async function exists(path: string): Promise<boolean> {
@@ -23,38 +22,6 @@ export async function exists(path: string): Promise<boolean> {
     throw error
   }
 }
-function parseResult(value: unknown, taskIds: string[]): Record<string, Json> {
-  const data = value as Record<string, Json>
-  const strings = (input: unknown): input is string[] =>
-    Array.isArray(input) &&
-    input.length <= 256 &&
-    input.every((item) => typeof item === 'string' && item.length <= 16_384)
-  if (
-    !data ||
-    typeof data !== 'object' ||
-    Array.isArray(data) ||
-    Object.keys(data).some((key) => !['summary', 'declined', 'hypotheses', 'clusters'].includes(key)) ||
-    typeof data.summary !== 'string' ||
-    data.summary.length > 16_384 ||
-    typeof data.declined !== 'boolean' ||
-    !strings(data.hypotheses) ||
-    !Array.isArray(data.clusters) ||
-    data.clusters.length > 256 ||
-    data.clusters.some(
-      (cluster) =>
-        !cluster ||
-        typeof cluster !== 'object' ||
-        Array.isArray(cluster) ||
-        Object.keys(cluster).some((key) => !['task_ids', 'hypotheses'].includes(key)) ||
-        !strings(cluster.task_ids) ||
-        cluster.task_ids.some((id) => !taskIds.includes(id)) ||
-        !strings(cluster.hypotheses),
-    )
-  )
-    throw new Error('codex-output-invalid')
-  return data
-}
-
 export async function executeJob(
   job: CodexJob,
   directory: string,
@@ -67,9 +34,8 @@ export async function executeJob(
     status: 'complete' | 'failed' = 'failed'
   let data: Json = { error: 'codex-execution-failed' },
     outcome = 'failed'
-  const usage = new CodexUsage()
-  let processCompleted = false,
-    modelStopped = true
+  let hitchResult: Awaited<ReturnType<typeof executeHitchMeta>> | undefined
+  let modelStopped = true
   const resources: CodexResources = {}
   try {
     try {
@@ -77,138 +43,34 @@ export async function executeJob(
       const runtime = await describeCodex(config)
       if (runtime.identity !== job.identity) throw new Error('codex-identity-changed')
       sandbox = await prepareSandbox(job, runtime, resources)
-      const log = await open(join(directory, 'events.jsonl'), 'wx', 0o600)
-      const diagnostics = await open(join(directory, 'stderr.log'), 'wx', 0o600)
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn(
-            process.env.GEAR_LOCK_PYTHON || 'python3',
-            ['-I', '-B', fileURLToPath(new URL('../../../assets/codex-process-guard.py', import.meta.url))],
-            { env: { PATH: process.env.PATH }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] },
-          )
-          if (child.pid !== undefined) {
-            modelStopped = false
-            worker?.modelStarted()
-          }
-          let confirmation = ''
-          child.stdio[3]!.on('data', (chunk: Buffer) => {
-            if (Buffer.byteLength(confirmation) <= 1024) confirmation += chunk.toString('utf8')
-          })
-          let pending = '',
-            bytes = 0,
-            reason: string | undefined
-          const kill = (message: string): void => {
-            reason ??= message
-            if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM')
-          }
-          const timer = setTimeout(() => kill('codex-timeout'), config.timeoutMs)
-          let checking = false
-          const polling = setInterval(() => {
-            if (checking) return
-            checking = true
-            void exists(join(directory, 'cancel.json'))
-              .then((cancel) => {
-                if (cancel) kill('codex-cancelled')
-              })
-              .catch(() => kill('codex-cancel-check-failed'))
-              .finally(() => {
-                checking = false
-              })
-          }, 100)
-          // A killed controller cannot leave a model process running indefinitely.
-          const terminate = (): void => kill('codex-controller-stopped')
-          process.once('SIGTERM', terminate)
-          process.once('SIGINT', terminate)
-          child.stdin.on('error', () => {})
-          let writes = Promise.resolve()
-          let errorBytes = 0
-          child.stderr.on('data', (chunk: Buffer) => {
-            if (errorBytes >= 64 * 1024) return
-            const bounded = chunk.subarray(0, 64 * 1024 - errorBytes)
-            errorBytes += bounded.length
-            writes = writes
-              .then(async () => {
-                await diagnostics.write(bounded)
-              })
-              .catch(() => kill('codex-log-failed'))
-          })
-          child.stdout.on('data', (chunk: Buffer) => {
-            bytes += chunk.length
-            if (bytes > 32 * 1024 * 1024) {
-              kill('codex-output-too-large')
-              return
-            }
-            writes = writes
-              .then(async () => {
-                await log.write(chunk)
-              })
-              .catch(() => kill('codex-log-failed'))
-            pending += chunk.toString('utf8')
-            while (pending.includes('\n')) {
-              const index = pending.indexOf('\n'),
-                line = pending.slice(0, index)
-              pending = pending.slice(index + 1)
-              usage.record(line)
-            }
-          })
-          let spawnError: Error | undefined
-          child.once('error', (error) => {
-            spawnError = error
-          })
-          child.once('close', (code, signal) => {
-            try {
-              const ack = JSON.parse(confirmation) as {
-                version?: number
-                model_stopped?: boolean
-                returncode?: number
-              }
-              if (!signal && ack.version === 1 && ack.model_stopped === true && ack.returncode === code) {
-                modelStopped = true
-                worker?.modelStopped()
-              }
-            } catch {
-              /* Missing or damaged guard confirmation keeps the operation unknown. */
-            }
-            if (spawnError && child.pid === undefined) {
-              modelStopped = true
-              worker?.modelStopped()
-            }
-            clearTimeout(timer)
-            clearInterval(polling)
-            process.removeListener('SIGTERM', terminate)
-            process.removeListener('SIGINT', terminate)
-            if (pending.trim()) usage.record(pending)
-            void writes.then(() => {
-              if (!modelStopped || reason || spawnError || code !== 0)
-                reject(new Error(reason ?? 'codex-process-failed'))
-              else resolve()
-            }, reject)
-          })
-          child.stdin.write(
-            `${JSON.stringify({
-              argv: sandbox!.argv,
-              env: sandbox!.env,
-              cwd: sandbox!.candidate,
-              prompt: sandbox!.prompt,
-              cleanupRoot: sandbox!.root,
-              timeoutMs: config.timeoutMs,
-              ...(worker ? { controllerGroup: worker.group } : {}),
-            })}\n`,
-          )
-          // Keep the pipe open: EOF also kills the sandbox if this worker is SIGKILLed.
-        })
-        processCompleted = true
-        await log.sync()
-      } finally {
-        await log.close()
-        await diagnostics.close()
-      }
+      hitchResult = await executeHitchMeta(sandbox, directory, config.timeoutMs, () => {
+        modelStopped = false
+        worker?.modelStarted()
+      })
+      modelStopped = true
+      worker?.modelStopped()
+      if (!hitchResult.complete) throw new Error(hitchResult.outcome)
       if (await exists(join(directory, 'cancel.json'))) throw new Error('codex-cancelled')
       const resultPath = join(sandbox.output, 'result.json'),
         info = await lstat(resultPath)
       if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || info.size > 1024 * 1024)
         throw new Error('codex-output-invalid')
-      const result = parseResult(JSON.parse(await readFile(resultPath, 'utf8')), operation.task_ids)
+      let result: Record<string, Json>
+      try {
+        result = builtinPolicy<Record<string, Json>>(
+          request.operatorCall ? 'operator_meta_result' : 'meta_result',
+          {
+            operation,
+            result: JSON.parse(await readFile(resultPath, 'utf8')),
+            ...(request.operatorCall ? { operator_call: request.operatorCall } : {}),
+          },
+          context.experiencePython,
+        )
+      } catch (error) {
+        if (error instanceof SyntaxError || error instanceof TypeError)
+          throw new Error('codex-output-invalid')
+        throw error
+      }
       data = result
       if (operation.kind === 'generate_candidate' && !result.declined) {
         const parent = await targetResources(join(context.targets, operation.parent_id!))
@@ -245,6 +107,8 @@ export async function executeJob(
         'codex-output-invalid',
         'codex-candidate-conflict',
         'codex-output-too-large',
+        'generation-budget-exhausted',
+        'hitch-meta-failed',
       ]
       outcome =
         error instanceof Error && known.includes(error.message) ? error.message : 'codex-execution-failed'
@@ -264,9 +128,11 @@ export async function executeJob(
       evidence: [],
       candidate,
       physicalAttempts: 0,
-      usage: usage.result(processCompleted),
+      usage: hitchResult?.usage ?? { tokens: null, model_requests: null, dollars: null },
       provenance: {
-        provider: 'codex',
+        provider: 'hitch',
+        harness: 'codex',
+        hitch_run_id: hitchResult?.runId ?? null,
         implementation: job.identity,
         model: config.model,
         input_digest: job.digest,
