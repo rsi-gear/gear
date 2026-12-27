@@ -18,9 +18,17 @@ from gear.training.storage.content import ContentStore, digest_bytes, digest_jso
 
 def bridge_digest():
     root = Path(__file__).resolve().parents[2]
-    sources = [root / name for name in ("__init__.py", "canonical.py", "project.py")]
-    for directory in ("training", "algorithms"):
-        sources.extend((root / directory).rglob("*.py"))
+    sources = [
+        root / name
+        for name in (
+            "__init__.py",
+            "canonical.py",
+            "project.py",
+            "refine/__init__.py",
+            "refine/training_policy.py",
+        )
+    ]
+    sources.extend((root / "training").rglob("*.py"))
     return digest_json(
         [
             {
@@ -277,7 +285,11 @@ def preflight(request, config):
         return result
     try:
         if not v2 and not offline:
-            asyncio.run(HitchClient(config["hitchCommand"], config["hitchRoot"]).capabilities())
+            asyncio.run(
+                HitchClient(config["hitchCommand"], config["hitchRoot"]).capabilities(
+                    request["fixedHarness"]["adapter"]
+                )
+            )
         # V2's controller separately negotiates Hitch/provider capabilities. The
         # model node advertises its native protocol, without invoking Hitch.
         result.update(
