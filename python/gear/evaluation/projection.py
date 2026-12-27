@@ -14,6 +14,7 @@ from gear.evaluation.objective import (
     finite,
     numeric,
     score_objective,
+    validate_raw_metric,
     weighted_mean,
 )
 from gear.evaluation.verifier import summarize_verifiers
@@ -84,6 +85,24 @@ def raw_scope(input: dict[str, Any]) -> dict[str, Any]:
         )
         record = {"taskId": cell["task_id"], "repetition": cell["repetition"], "metrics": raw}
         records.append({**record, "digest": digest(record)})
+    if len({(cell["task_id"], cell["repetition"]) for cell in cells}) != len(cells):
+        # Reject malformed inputs even when ambiguous slots preclude aggregation.
+        for record in records:
+            if record["repetition"] not in range(input["repetitions"]):
+                raise ValueError("unplanned raw metric slot")
+            for contract in contracts:
+                validate_raw_metric(contract, record["metrics"].get(contract["id"]))
+        refs = sorted({record["digest"] for record in records})
+        return {
+            contract["id"]: {
+                "contractDigest": contract["digest"],
+                "unit": contract["unit"],
+                "status": "invalid",
+                "evidenceRefs": refs,
+                "reason": "duplicate evidence in frozen task/repetition scope",
+            }
+            for contract in contracts
+        }
     return aggregate_metrics(
         {
             "contracts": contracts,

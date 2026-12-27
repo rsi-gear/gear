@@ -57,25 +57,39 @@ def assertion_passed(rule: str, baseline: str, candidate: str) -> bool:
     raise ValueError("unsupported assertion protection rule")
 
 
+def _assertion_slots(
+    evidence: list[dict[str, Any]],
+) -> dict[tuple[str, str, int], list[dict[str, Any]]]:
+    cells: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
+    for cell in evidence:
+        key = cell["candidate_id"], cell["task_id"], cell["repetition"]
+        cells.setdefault(key, []).append(cell)
+    return cells
+
+
 def project_assertions(input: dict[str, Any]) -> list[dict[str, Any]]:
     configuration = input.get("objective") or {}
     result = []
     contracts = {item["id"]: item for item in configuration.get("assertions", [])}
-    cells = {
-        (cell["candidate_id"], cell["task_id"], cell["repetition"]): cell
-        for cell in input["evidence"]
-    }
+    cells = _assertion_slots(input["evidence"])
 
     def observation(
         candidate: str, task: str, repetition: int, identifier: str
     ) -> dict[str, Any] | None:
-        cell = cells.get((candidate, task, repetition))
-        if not cell or cell["status"] not in ("valid", "task_failed"):
-            return None
-        values = [item for item in cell.get("assertions") or [] if item["id"] == identifier]
-        if len(values) > 1:
-            raise ValueError("duplicate independent assertion identity")
-        return values[0] if values else None
+        slot = cells.get((candidate, task, repetition), [])
+        for cell in slot:
+            if cell["status"] not in ("valid", "task_failed"):
+                continue
+            values: list[dict[str, Any]] = [
+                item for item in cell.get("assertions") or [] if item["id"] == identifier
+            ]
+            if len(values) > 1:
+                raise ValueError("duplicate independent assertion identity")
+            if values and values[0]["schemaDigest"] != contracts[identifier]["digest"]:
+                raise ValueError("protected assertion schema mismatch")
+            if len(slot) == 1 and values:
+                return values[0]
+        return None
 
     for guard in configuration.get("assertion_protection", []):
         if (
@@ -93,9 +107,6 @@ def project_assertions(input: dict[str, Any]) -> list[dict[str, Any]]:
             after = observation(
                 input["candidate_id"], guard["task_id"], repetition, guard["assertion_id"]
             )
-            for item in (before, after):
-                if item and item["schemaDigest"] != contract["digest"]:
-                    raise ValueError("protected assertion schema mismatch")
             outcome = "unavailable"
             if (
                 before
@@ -124,15 +135,12 @@ def assertion_rows(input: dict[str, Any]) -> list[dict[str, Any]]:
     contracts = (input.get("objective") or {}).get("assertions", [])
     if not contracts:
         return []
-    cells = {
-        (cell["task_id"], cell["repetition"]): cell
-        for cell in input["evidence"]
-        if cell["candidate_id"] == input["candidate_id"]
-    }
+    cells = _assertion_slots(input["evidence"])
     rows = []
     for task in input["task_ids"]:
         for repetition in range(input["repetitions"]):
-            cell = cells.get((task, repetition))
+            slot = cells.get((input["candidate_id"], task, repetition), [])
+            cell = slot[0] if len(slot) == 1 else None
             values = {item["id"]: item for item in (cell or {}).get("assertions") or []}
             rows.append(
                 {
@@ -148,9 +156,11 @@ def assertion_rows(input: dict[str, Any]) -> list[dict[str, Any]]:
                         else {
                             "id": contract["id"],
                             "schemaDigest": contract["digest"],
-                            "status": "missing",
+                            "status": "invalid" if len(slot) > 1 else "missing",
                             "evidenceRefs": [],
-                            "reason": "no independent assertion observation",
+                            "reason": "duplicate evidence in frozen task/repetition scope"
+                            if len(slot) > 1
+                            else "no independent assertion observation",
                         }
                         for contract in contracts
                     ],

@@ -133,6 +133,17 @@ def extract_metrics(input: dict[str, Any]) -> dict[str, Any]:
     return metrics
 
 
+def validate_raw_metric(contract: dict[str, Any], metric: dict[str, Any] | None) -> None:
+    if not metric:
+        return
+    if metric["contractDigest"] != contract["digest"]:
+        raise ValueError("raw metric contract changed")
+    if metric["unit"] != contract["unit"]:
+        raise ValueError("raw metric unit changed")
+    if metric["status"] == "available" and not finite(metric.get("value")):
+        raise ValueError("invalid available raw value")
+
+
 def aggregate_metrics(input: dict[str, Any]) -> dict[str, Any]:
     contracts, tasks, records = input["contracts"], input["tasks"], input["records"]
     if (
@@ -161,18 +172,13 @@ def aggregate_metrics(input: dict[str, Any]) -> dict[str, Any]:
                 metric = record["metrics"].get(contract["id"]) if record else None
                 if record:
                     refs.add(record["digest"])
-                if metric and metric["contractDigest"] != contract["digest"]:
-                    raise ValueError("raw metric contract changed")
-                if metric and metric["unit"] != contract["unit"]:
-                    raise ValueError("raw metric unit changed")
+                validate_raw_metric(contract, metric)
                 if not metric or metric["status"] != "available":
                     if metric and metric["status"] == "invalid":
                         status = "invalid"
                     elif status != "invalid":
                         status = metric["status"] if metric else "missing"
                 else:
-                    if not finite(metric.get("value")):
-                        raise ValueError("invalid available raw value")
                     observation = decimal(metric["value"])
                     values.append(observation)
                     total += observation
