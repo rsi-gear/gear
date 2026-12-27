@@ -1,11 +1,11 @@
 import unittest
 from dataclasses import asdict, replace
 
-from gear.algorithms.contracts import Evidence, ParentInput, ParentOption, RankingInput
-from gear.algorithms.evidence import complete_scope_mean, task_scores
-from gear.algorithms.gepa.parents import frontier_options
-from gear.algorithms.objective import aggregate_metrics
-from gear.algorithms.projection import project_candidate
+from gear.evaluation.objective import aggregate_metrics
+from gear.evaluation.projection import project_candidate
+from gear.search.contracts_v1 import Evidence, ParentInput, ParentOption, RankingInput
+from gear.search.parents import frontier_options
+from gear.search.ranking import complete_scope_mean, task_scores
 
 
 def configuration():
@@ -188,6 +188,10 @@ class ObjectiveTests(unittest.TestCase):
                         else result["assertion_protection"]
                     )
                     self.assertEqual(outcomes[0]["status"], "unavailable")
+                    if protection == "assertion":
+                        row = self.project(view, "anchor")["assertions"][0]
+                        self.assertIsNone(row["trial_status"])
+                        self.assertEqual(row["values"][0]["status"], "invalid")
                     self.assertEqual(complete_scope_mean(view).candidate_ids, ())
                     self.assertEqual(task_scores(view), {})
 
@@ -250,6 +254,19 @@ class ObjectiveTests(unittest.TestCase):
         self.assertEqual(complete_scope_mean(view).scores, (("anchor", 0.1),))
         self.assertEqual(task_scores(view), {"anchor": (("a", 0.1),)})
 
+    def test_duplicates_do_not_hide_unplanned_repetitions(self):
+        evidence = cell("anchor", 10)
+        view = RankingInput(
+            ("anchor",),
+            ("a",),
+            (evidence, evidence, replace(evidence, repetition=1)),
+            1,
+            objective=configuration(),
+            anchor_id="anchor",
+        )
+        with self.assertRaisesRegex(ValueError, "unplanned"):
+            complete_scope_mean(view)
+
     def test_raw_metric_contract_errors_and_duplicate_aggregation_stay_strict(self):
         for field, value, message in (
             ("contractDigest", "changed", "contract changed"),
@@ -269,6 +286,11 @@ class ObjectiveTests(unittest.TestCase):
                 )
                 with self.assertRaisesRegex(ValueError, message):
                     complete_scope_mean(view)
+                duplicate = cell("anchor", 20)
+                for cells in ((duplicate, evidence), (evidence, duplicate)):
+                    with self.assertRaisesRegex(ValueError, message):
+                        complete_scope_mean(replace(view, evidence=cells))
+
         record = {"taskId": "a", "repetition": 0, "metrics": {}, "digest": "record"}
         with self.assertRaisesRegex(ValueError, "duplicate raw metric slot"):
             aggregate_metrics(
@@ -310,6 +332,81 @@ class ObjectiveTests(unittest.TestCase):
         self.assertEqual(
             next(item for item in options if item.candidate_id == "better").probability, 1
         )
+
+    def test_champion_mixture_uses_comparable_constrained_objective_gains(self):
+        from dataclasses import replace
+
+        from gear.algorithms import GEPA
+        from gear.canonical import digest
+        from gear.search.contracts_v1 import AlgorithmState, Budget, Candidate, SearchView, Task
+        from gear.search.parents import ScopedFrontier
+
+        seen = []
+
+        def policy(view, rng):
+            seen.append(view.champion_id)
+            return ScopedFrontier(champion_probability=1)(view, rng)
+
+        protected = configuration()
+        protected["metrics"][0].update(direction="maximize", comparisonPrecision=1e-9)
+        protected["protection"] = [
+            {
+                "partition": "seed",
+                "task_id": "a",
+                "metric": "pass_rate",
+                "rule": "minimum",
+                "value": 1,
+            }
+        ]
+        violating = replace(cell("leader", 90), score=0)
+        cases = [
+            ("gain", configuration(), (cell("anchor", 10), cell("leader", 90)), "leader"),
+            (
+                "below precision",
+                configuration(),
+                (cell("anchor", 10), cell("leader", 10 + 1e-12)),
+                "anchor",
+            ),
+            # Satisfying the constraints outranks a higher score, as in the ranker.
+            (
+                "repairs protection",
+                protected,
+                (replace(cell("anchor", 90), score=0), cell("leader", 50)),
+                "leader",
+            ),
+            ("violates protection", protected, (cell("anchor", 50), violating), "anchor"),
+            (
+                "skips a disqualified leader",
+                protected,
+                (cell("anchor", 50), violating, cell("runner", 70)),
+                "runner",
+            ),
+        ]
+        for name, objective, cells, champion in cases:
+            with self.subTest(name):
+                view = SearchView(
+                    "objective",
+                    1,
+                    "fixed",
+                    (Task("a", "a"),),
+                    tuple(
+                        Candidate(
+                            item.candidate_id,
+                            digest(item.candidate_id),
+                            None if item.candidate_id == "anchor" else "anchor",
+                        )
+                        for item in cells
+                    ),
+                    cells,
+                    (),
+                    Budget(100, 2, 2),
+                    "anchor",
+                    objective,
+                )
+                state = AlgorithmState(data={"phase": "parents", "round": 0})
+                decision = GEPA(parent_policy=policy).step(view, state)
+                self.assertEqual(seen[-1], champion)
+                self.assertEqual(decision.operations[0].candidate_id, champion)
 
     def test_missing_protected_metric_is_incomplete_even_if_not_weighted(self):
         objective = configuration()
