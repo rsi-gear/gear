@@ -125,3 +125,7 @@ def main(argv=None):
         return error.returncode
     except (ValueError, OSError) as error:
         parser.error(str(error))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
