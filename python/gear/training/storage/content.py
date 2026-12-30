@@ -48,7 +48,6 @@ def canonical(value):
     if value is None or isinstance(value, (str, bool)):
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     if isinstance(value, (int, float)):
-        require(math.isfinite(value), "non-finite-json", "JSON numbers must be finite")
         if value == 0:
             return "0"
         if isinstance(value, int):
@@ -58,6 +57,7 @@ def canonical(value):
                 "integer exceeds JS safe range",
             )
             return str(value)
+        require(math.isfinite(value), "non-finite-json", "JSON numbers must be finite")
         # Python and ECMAScript use shortest round-trip decimal representations;
         # the only formatting difference here is their exponent threshold.
         raw = repr(value).lower()
