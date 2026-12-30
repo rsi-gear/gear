@@ -4,7 +4,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from gear.training.storage.content import ContentStore, ContractError
+from gear.training.storage.content import ContentStore, ContractError, canonical
+
+
+class CanonicalNumberTests(unittest.TestCase):
+    def test_large_integers_report_the_contract_error(self):
+        for value in (2**53, -(2**53), 10**400, -(10**400)):
+            with self.subTest(value=value):
+                with self.assertRaises(ContractError) as error:
+                    canonical(value)
+                self.assertEqual(error.exception.code, "unsafe-json-integer")
 
 
 class FileImportTests(unittest.TestCase):
