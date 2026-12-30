@@ -8,6 +8,26 @@ from gear.training.storage.content import ContentStore, ContractError
 
 
 class FileImportTests(unittest.TestCase):
+    def test_failed_copy_can_be_retried_without_overwriting_existing_files(self):
+        def partial_copy(source, target, size):
+            target.write(source.read(1))
+            raise OSError(errno.ENOSPC, "disk full")
+
+        with tempfile.TemporaryDirectory() as root:
+            store = ContentStore(Path(root) / "cas")
+            ref = store.put_bytes(b"checkpoint", "application/octet-stream")
+            destination = Path(root) / "output"
+            with patch("gear.training.storage.content.shutil.copyfileobj", side_effect=partial_copy):
+                with self.assertRaises(OSError) as error:
+                    store.copy_ref(ref, destination)
+            self.assertEqual(error.exception.errno, errno.ENOSPC)
+            self.assertFalse(destination.exists())
+            store.copy_ref(ref, destination)
+            self.assertEqual(destination.read_bytes(), b"checkpoint")
+            with self.assertRaises(FileExistsError):
+                store.copy_ref(ref, destination)
+            self.assertEqual(destination.read_bytes(), b"checkpoint")
+
     def test_verified_checkpoint_reuse_needs_no_space_for_a_second_copy(self):
         with tempfile.TemporaryDirectory() as root:
             store = ContentStore(Path(root) / "cas")

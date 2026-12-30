@@ -199,18 +199,22 @@ class ContentStore:
             "nonportable-file-ref",
             "snapshot files must be in CAS",
         )
-        with (
-            self.path(ref["digest"]).open("rb") as source,
-            Path(destination).open("xb") as target,
-        ):
-            shutil.copyfileobj(source, target, 8 * 1024 * 1024)
-            target.flush()
-            os.fsync(target.fileno())
-        require(
-            digest_file(destination) == ref["digest"],
-            "content-digest-mismatch",
-            "referenced content changed",
-        )
+        destination = Path(destination)
+        with self.path(ref["digest"]).open("rb") as source:
+            target = destination.open("xb")
+            try:
+                with target:
+                    shutil.copyfileobj(source, target, 8 * 1024 * 1024)
+                    target.flush()
+                    os.fsync(target.fileno())
+                require(
+                    digest_file(destination) == ref["digest"],
+                    "content-digest-mismatch",
+                    "referenced content changed",
+                )
+            except BaseException:
+                destination.unlink(missing_ok=True)
+                raise
 
     def put_json(self, value):
         return self.put_bytes(canonical(value).encode("utf-8"), "application/json")
